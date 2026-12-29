@@ -94,7 +94,24 @@
     </div>
 
     <!-- ==================== TAB 1: 공문 검색 / 촬영 ==================== -->
-    <section id="tab-search" class="space-y-5 fade-in">
+    <section id="tab-search" class="space-y-4 fade-in">
+
+      <!-- 면책 / 유의사항 배너 -->
+      <div class="bg-amber-50 border border-amber-300 rounded-2xl p-4 shadow-sm flex items-start gap-3" role="alert">
+        <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+          </svg>
+        </div>
+        <div class="text-xs sm:text-sm text-amber-950 leading-relaxed">
+          <p class="font-bold text-amber-900 mb-0.5">※ 유의사항 · 참고용 자동 추천 안내</p>
+          <p>
+            <strong>단어 일치도나 점수가 높다고 해서 반드시 해당 담당자인 것은 아닙니다.</strong>
+            비슷한 키워드가 여러 부서·업무에 겹치거나 공문 맥락과 다를 수 있으므로,
+            <strong>반드시 공문 원문과 세부 내용(붙임 포함)을 직접 확인한 뒤 배부·처리해 주세요.</strong>
+          </p>
+        </div>
+      </div>
 
       <!-- 입력 카드 -->
       <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 sm:p-6">
@@ -202,7 +219,7 @@
             </svg>
           </div>
           <p class="text-sm font-semibold text-gray-700">공문 제목이나 키워드를 입력하거나 사진을 찍어보세요.</p>
-          <p class="text-xs text-gray-500 mt-1">TF-IDF, 바이그램 유사도 및 행정 동의어 사전으로 가장 가까운 담당자를 1~3순위까지 추천합니다.</p>
+          <p class="text-xs text-gray-500 mt-1">정방향·역방향 핵심어 매칭 및 행정 동의어 사전으로 가장 가까운 담당자를 1~5순위까지 추천합니다.</p>
         </div>
 
         <!-- 결과 헤더 -->
