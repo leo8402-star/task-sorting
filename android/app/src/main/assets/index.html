@@ -731,8 +731,20 @@
     }
 
     // =========================================================================
-    // 4. 오프라인 매칭 알고리즘 (TF-IDF + 동의어 가중치 + 부분 문자열/바이그램)
+    // 4. 오프라인 고성능 한국어 매칭 알고리즘
+    //    (정방향 + 역방향 키워드 포함 + 복합명사/긴 공문 제목 무패널티 + 동의어 + n-gram)
     // =========================================================================
+    const GENERIC_DOC_TERMS = new Set([
+      '업무', '관리', '지원', '운영', '총괄', '기획', '추진', '계획', '교육', '학교',
+      '학생', '교원', '교사', '학부모', '활동', '행사', '대회', '관련', '기타', '전반',
+      '안내', '제출', '요청', '협조', '알림', '붙임', '참조', '결과', '실시', '수립',
+      '점검', '조사', '보고', '회신', '배부', '수합', '선정', '확인', '방법', '현황',
+      '내역', '서식', '명단', '신청', '참가', '교내', '대구', '경운', '공립', '유치원',
+      '초등학교', '학년도', '기준', '부서', '담당', '담당자', '직급', '미지정',
+      '사업', '프로그램', '자료', '제작', '정리', '기록', '작성', '게시', '출력', '구입',
+      '사용', '활용', '포함', '이외', '별도', '자체', '대한', '위한', '통한', '따른', '각종'
+    ]);
+
     function normalizeText(text) {
       return (text || '')
         .toLowerCase()
@@ -741,10 +753,15 @@
         .trim();
     }
 
-    // 간단한 한국어 조사 제거
+    function compactText(text) {
+      return normalizeText(text).replace(/\s+/g, '');
+    }
+
+    // 간단한 한국어 조사·어미 제거
     function stripParticle(word) {
       if (word.length <= 2) return word;
-      return word.replace(/(은|는|이|가|을|를|의|에|에서|로|으로|와|과|도|만|부터|까지|처럼)$/, '');
+      const w = word.replace(/(에서는|으로는|에서도|으로도|까지의|부터의|은|는|이|가|을|를|의|에|에서|로|으로|와|과|도|만|부터|까지|처럼|에게|한테|께|및)$/, '');
+      return w.length < 2 ? word : w;
     }
 
     // 텍스트에서 핵심 토큰 추출
@@ -754,35 +771,99 @@
       const rawTokens = norm.split(' ');
       const tokens = [];
       for (const rt of rawTokens) {
+        if (/^\d+$/.test(rt)) continue; // 순수 숫자 제외
         const t = stripParticle(rt);
-        if (t.length >= 2 && !STOPWORDS.has(t)) {
+        if (t.length >= 2 && !STOPWORDS.has(t) && !GENERIC_DOC_TERMS.has(t)) {
           tokens.push(t);
+        }
+      }
+      // 만약 모두 일반어/불용어였다면 원본 2글자 이상 토큰 유지 (검색 누락 방지)
+      if (tokens.length === 0) {
+        for (const rt of rawTokens) {
+          const t = stripParticle(rt);
+          if (t.length >= 2 && !STOPWORDS.has(t)) {
+            tokens.push(t);
+          }
         }
       }
       return Array.from(new Set(tokens));
     }
 
-    // 바이그램(2글자 연속 쌍) 생성
-    function getBigrams(str) {
-      const clean = (str || '').toLowerCase().replace(/[^가-힣a-z0-9]/g, '');
+    // 문서 항목에서 역방향 매칭용 핵심 키워드/구문 목록 추출
+    function extractDocTerms(item) {
       const set = new Set();
-      for (let i = 0; i < clean.length - 1; i++) {
-        set.add(clean.slice(i, i + 2));
+      const addPieces = (str) => {
+        if (!str) return;
+        const parts = String(str).split(/[,·•\/\(\)\[\]\n]/);
+        for (const p of parts) {
+          const comp = compactText(p);
+          if (comp.length >= 2 && comp.length <= 16 && !GENERIC_DOC_TERMS.has(comp) && !STOPWORDS.has(comp)) {
+            set.add(comp);
+          }
+          const words = normalizeText(p).split(' ');
+          for (const w of words) {
+            const cw = stripParticle(w).replace(/\s+/g, '');
+            if (cw.length >= 2 && !GENERIC_DOC_TERMS.has(cw) && !STOPWORDS.has(cw) && !/^\d+$/.test(cw)) {
+              set.add(cw);
+            }
+          }
+        }
+      };
+      addPieces(item.keywords);
+      addPieces(item.tasks);
+      addPieces(item.department);
+      addPieces(item.name);
+      return Array.from(set);
+    }
+
+    // n-gram 집합 생성 (기본 2글자)
+    function getNgrams(str, n = 2) {
+      const clean = compactText(str);
+      const set = new Set();
+      if (clean.length < n) {
+        if (clean.length > 0) set.add(clean);
+        return set;
+      }
+      for (let i = 0; i <= clean.length - n; i++) {
+        set.add(clean.slice(i, i + n));
       }
       return set;
     }
 
-    // 입력 키워드를 동의어 사전으로 확장
-    function expandQueryTokens(tokens) {
+    // 가장 긴 공통 부분 문자열(LCS) 길이 (오타·띄어쓰기·복합명사 보정용)
+    function longestCommonSubstrLen(a, b) {
+      if (!a || !b) return 0;
+      if (b.includes(a)) return a.length;
+      const limit = Math.min(a.length, 24);
+      for (let len = limit; len >= 2; len--) {
+        for (let i = 0; i <= a.length - len; i++) {
+          if (b.includes(a.slice(i, i + len))) return len;
+        }
+      }
+      return 0;
+    }
+
+    // 입력 쿼리(단어 + 붙여쓴 전체 문자열)를 동의어 사전으로 확장
+    function expandQueryTokens(tokens, queryCompact) {
       const expanded = new Map(); // token -> weight
       for (const t of tokens) {
-        expanded.set(t, 1.0); // 원본 토큰 가중치 1.0
-        for (const [key, syns] of Object.entries(SYNONYM_DICT)) {
-          if (t === key || t.includes(key) || (key.length >= 2 && key.includes(t))) {
-            for (const s of syns) {
-              const prev = expanded.get(s) || 0;
-              if (0.85 > prev) expanded.set(s, 0.85); // 동의어 가중치 0.85
-            }
+        const ct = compactText(t);
+        if (ct.length >= 2) expanded.set(ct, 1.0);
+      }
+      for (const [key, syns] of Object.entries(SYNONYM_DICT)) {
+        const ck = compactText(key);
+        if (ck.length < 2) continue;
+        const hitDirect = queryCompact.includes(ck);
+        const hitToken = tokens.some(t => {
+          const ct = compactText(t);
+          return ct === ck || ct.includes(ck) || (ct.length >= 2 && ck.includes(ct));
+        });
+        if (hitDirect || hitToken) {
+          for (const s of syns) {
+            const cs = compactText(s);
+            if (!cs) continue;
+            const prev = expanded.get(cs) || 0;
+            if (0.85 > prev) expanded.set(cs, 0.85);
           }
         }
       }
@@ -793,105 +874,181 @@
     function computeIdf(term, docs) {
       let df = 0;
       for (const doc of docs) {
-        if (doc.combinedCompact.includes(term.replace(/\s+/g, ''))) {
-          df++;
-        }
+        if (doc.combinedCompact.includes(term)) df++;
       }
       return Math.log((docs.length + 1) / (df + 1)) + 1;
     }
 
     // 매칭 실행
     function matchDuties(queryText) {
-      const queryTokens = tokenize(queryText);
-      if (queryTokens.length === 0) return { results: [], expandedList: [] };
+      // "2026학년도" 등이 "6학년"으로 오매칭되는 것 방지
+      const cleanedQuery = (queryText || '').replace(/20\d{2}\s*학년도?/g, ' ').replace(/20\d{2}\s*년/g, ' ');
+      const queryTokens = tokenize(cleanedQuery);
+      const queryCompact = compactText(cleanedQuery);
+      if (queryCompact.length < 2) return { results: [], expandedList: [] };
 
-      const expandedMap = expandQueryTokens(queryTokens);
-      const queryCompact = normalizeText(queryText).replace(/\s+/g, '');
-      const queryBigrams = getBigrams(queryCompact);
+      const expandedMap = expandQueryTokens(queryTokens, queryCompact);
+      const queryBigrams = getNgrams(queryCompact, 2);
+      const queryTrigrams = getNgrams(queryCompact, 3);
+      const queryTokenSet = new Set(queryTokens.map(compactText));
 
       // 각 업무분장 문서를 검색용으로 전처리
       const docs = dutiesData.map(item => {
+        const deptCompact = compactText(item.department);
+        const nameCompact = compactText(item.name);
+        const tasksCompact = compactText(item.tasks);
+        const keywordsCompact = compactText(item.keywords || '');
         const combined = `${item.department} ${item.name} ${item.tasks} ${item.keywords || ''}`;
-        const combinedCompact = normalizeText(combined).replace(/\s+/g, '');
+        const combinedCompact = compactText(combined);
         return {
           item,
+          deptCompact,
+          nameCompact,
+          tasksCompact,
+          keywordsCompact,
           combined,
           combinedCompact,
-          tasksCompact: normalizeText(item.tasks).replace(/\s+/g, ''),
-          keywordsCompact: normalizeText(item.keywords || '').replace(/\s+/g, ''),
-          bigrams: getBigrams(combinedCompact)
+          docTerms: extractDocTerms(item),
+          bigrams: getNgrams(combinedCompact, 2),
+          trigrams: getNgrams(combinedCompact, 3)
         };
       });
 
+      const idfCache = new Map();
+      const getIdf = (term) => {
+        if (!idfCache.has(term)) idfCache.set(term, computeIdf(term, docs));
+        return idfCache.get(term);
+      };
+
       const scored = docs.map(doc => {
-        let tfIdfScore = 0;
-        let maxPossible = 0;
+        let evidence = 0;
         const matchedKeywords = new Set();
         const synonymMatches = new Set();
+        const reverseMatches = new Set();
 
+        // 1) 정방향 매칭: 검색어 토큰 / 동의어가 문서 안에 포함되는가?
         for (const [term, qWeight] of expandedMap.entries()) {
-          const termCompact = term.replace(/\s+/g, '');
-          const idf = computeIdf(termCompact, docs);
-          maxPossible += qWeight * idf;
-
-          if (doc.combinedCompact.includes(termCompact)) {
+          if (term.length < 2) continue;
+          const idf = getIdf(term);
+          if (doc.combinedCompact.includes(term)) {
             let fieldBoost = 1.0;
-            if (doc.tasksCompact.includes(termCompact)) fieldBoost = 1.35;
-            if (doc.keywordsCompact.includes(termCompact)) fieldBoost = Math.max(fieldBoost, 1.25);
+            if (doc.tasksCompact.includes(term)) fieldBoost = 1.35;
+            if (doc.keywordsCompact.includes(term)) fieldBoost = Math.max(fieldBoost, 1.30);
+            if (doc.nameCompact.includes(term)) fieldBoost = Math.max(fieldBoost, 1.25);
+            if (doc.deptCompact.includes(term)) fieldBoost = Math.max(fieldBoost, 1.15);
 
-            tfIdfScore += qWeight * idf * fieldBoost;
-            if (queryTokens.includes(term)) {
+            const lenBoost = 1 + Math.min(term.length, 10) * 0.12;
+            evidence += qWeight * idf * fieldBoost * lenBoost;
+
+            if (queryTokenSet.has(term)) {
               matchedKeywords.add(term);
             } else {
               synonymMatches.add(term);
             }
+          } else if (queryTokenSet.has(term) && term.length >= 4) {
+            // 긴 복합명사 토큰(예: "학교폭력예방교육", "불법촬영카메라점검")의 부분 일치 보정
+            const lcs = longestCommonSubstrLen(term, doc.combinedCompact);
+            if (lcs >= 3) {
+              const partRatio = lcs / term.length;
+              if (partRatio >= 0.4) {
+                evidence += 0.9 * partRatio * (1 + Math.min(lcs, 8) * 0.15);
+                matchedKeywords.add(term);
+              }
+            }
           }
         }
 
-        // 바이그램 유사도 계산 (부분 문자열·오타 보정)
+        // 2) 역방향 매칭 (핵심!): 긴 공문 제목/붙여쓴 복합어 안에 문서 핵심 키워드가 들어있는가?
+        //    예: "2026학년도불법촬영카메라합동점검결과제출" -> "불법촬영카메라", "불법촬영" 적중!
+        const countedTerms = new Set();
+        for (const dTerm of doc.docTerms) {
+          if (dTerm.length < 2) continue;
+          if (!queryCompact.includes(dTerm)) continue;
+          if (matchedKeywords.has(dTerm) || synonymMatches.has(dTerm)) {
+            evidence += 0.25;
+            continue;
+          }
+          if (countedTerms.has(dTerm)) continue;
+          countedTerms.add(dTerm);
+
+          const idf = getIdf(dTerm);
+          let fieldBoost = 1.0;
+          if (doc.tasksCompact.includes(dTerm)) fieldBoost = 1.3;
+          if (doc.keywordsCompact.includes(dTerm)) fieldBoost = Math.max(fieldBoost, 1.25);
+
+          const lenBoost = dTerm.length === 2 ? 0.85 : (1 + Math.min(dTerm.length, 10) * 0.18);
+          evidence += idf * fieldBoost * lenBoost;
+          reverseMatches.add(dTerm);
+        }
+
+        // 3) 긴 문장에 유리한 n-gram 매칭 (길어져도 분모 폭증으로 점수가 죽지 않음)
         let bigramHits = 0;
-        if (queryBigrams.size > 0) {
-          for (const bg of queryBigrams) {
-            if (doc.bigrams.has(bg)) bigramHits++;
-          }
+        for (const bg of queryBigrams) {
+          if (doc.bigrams.has(bg)) bigramHits++;
         }
-        const bigramRatio = queryBigrams.size > 0 ? bigramHits / queryBigrams.size : 0;
-
-        // 최종 점수 (0~100 정규화)
-        const normalizedTfIdf = maxPossible > 0 ? (tfIdfScore / (maxPossible * 0.65)) : 0;
-        let rawScore = (normalizedTfIdf * 72) + (bigramRatio * 28);
-        if (matchedKeywords.size === 0 && synonymMatches.size === 0 && bigramRatio < 0.25) {
-          rawScore = 0;
+        let trigramHits = 0;
+        for (const tg of queryTrigrams) {
+          if (doc.trigrams.has(tg)) trigramHits++;
         }
-        const finalScore = Math.min(99, Math.round(rawScore));
+        const effBgDenom = Math.max(1, Math.min(queryBigrams.size, 8));
+        const bigramScore = Math.min(1.0, bigramHits / effBgDenom);
+        const trigramBonus = Math.min(4.0, trigramHits * 0.55);
 
-        // 추천 사유 문장 생성
+        const totalHitCount = matchedKeywords.size + synonymMatches.size + reverseMatches.size;
+        if (totalHitCount === 0 && trigramHits < 2 && bigramHits / Math.max(1, queryBigrams.size) < 0.35) {
+          return {
+            item: doc.item,
+            evidence: 0,
+            score: 0,
+            matchedKeywords: [],
+            synonymMatches: [],
+            reason: ''
+          };
+        }
+
+        const totalEvidence = evidence + trigramBonus + (bigramScore * 1.1);
+
+        const allMatched = Array.from(new Set([...matchedKeywords, ...reverseMatches]));
+        allMatched.sort((a, b) => b.length - a.length);
+
         const reasons = [];
-        if (matchedKeywords.size > 0) {
-          reasons.push(`공문 핵심어(${Array.from(matchedKeywords).slice(0, 4).join(', ')}) 직접 일치`);
+        if (allMatched.length > 0) {
+          reasons.push(`공문 핵심어(${allMatched.slice(0, 5).join(', ')}) 매칭`);
         }
         if (synonymMatches.size > 0) {
-          reasons.push(`행정 동의어 사전(${Array.from(synonymMatches).slice(0, 3).join(', ')}) 연관 매칭`);
+          reasons.push(`행정 동의어(${Array.from(synonymMatches).slice(0, 3).join(', ')}) 연관`);
         }
-        if (reasons.length === 0 && bigramRatio >= 0.25) {
-          reasons.push(`세부 업무 문구와의 부분 문자열 유사도(${Math.round(bigramRatio * 100)}%) 기반 추천`);
+        if (reasons.length === 0 && (trigramHits >= 2 || bigramHits > 0)) {
+          reasons.push(`업무 문구 부분 일치(연속 ${trigramHits >= 2 ? '3글자+' : '2글자'} ${Math.max(trigramHits, bigramHits)}회) 추천`);
         }
 
         return {
           item: doc.item,
-          score: finalScore,
-          matchedKeywords: Array.from(matchedKeywords),
+          evidence: totalEvidence,
+          score: 0,
+          matchedKeywords: allMatched,
           synonymMatches: Array.from(synonymMatches),
           reason: reasons.join(' · ')
         };
       });
 
-      const results = scored
-        .filter(r => r.score >= 15)
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 3);
+      const candidates = scored
+        .filter(r => r.evidence >= 1.8)
+        .sort((a, b) => b.evidence - a.evidence);
 
-      const expandedOnly = Array.from(expandedMap.keys()).filter(k => !queryTokens.includes(k));
+      // 절대 포화 곡선 + 1위 기준 상대 보정
+      const topEv = candidates.length > 0 ? candidates[0].evidence : 0;
+      const results = candidates.slice(0, 5).map(r => {
+        const absScore = 99 * (1 - Math.exp(-r.evidence / 4.2));
+        const relScore = topEv > 0 ? (r.evidence / topEv) * 96 : 0;
+        const blended = Math.round(absScore * 0.55 + relScore * 0.45);
+        return {
+          ...r,
+          score: Math.max(15, Math.min(99, blended))
+        };
+      });
+
+      const expandedOnly = Array.from(expandedMap.keys()).filter(k => !queryTokenSet.has(k));
       return { results, expandedList: expandedOnly };
     }
 
