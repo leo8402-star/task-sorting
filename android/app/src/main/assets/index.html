@@ -107,11 +107,11 @@
         </div>
 
         <!-- 직접 검색 입력창 -->
-        <div class="relative mb-3">
+        <div class="relative mb-5">
           <input
             id="search-input"
             type="text"
-            placeholder="예: 불용 정보화기기, 대구교육망 고도화, 키즈콜, 보드게임 교사 네트워크..."
+            placeholder="공문 제목이나 키워드를 입력하세요"
             class="w-full pl-11 pr-10 py-3.5 rounded-xl border border-gray-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 outline-none text-sm sm:text-base transition"
             oninput="handleSearchInput()"
           />
@@ -128,19 +128,6 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
-        </div>
-
-        <!-- 예시 키워드 빠른 버튼 -->
-        <div class="flex flex-wrap items-center gap-1.5 mb-5">
-          <span class="text-xs text-gray-400 mr-1">빠른 예시:</span>
-          <button onclick="applyQuickKeyword('불용 정보화기기 매각 수요조사')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 px-2.5 py-1 rounded-lg transition">불용 정보화기기</button>
-          <button onclick="applyQuickKeyword('대구교육망 고도화 사업 인터넷전화')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 px-2.5 py-1 rounded-lg transition">대구교육망 고도화</button>
-          <button onclick="applyQuickKeyword('키즈콜')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 px-2.5 py-1 rounded-lg transition">키즈콜</button>
-          <button onclick="applyQuickKeyword('보드게임 교사 네트워크 자율연수')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 px-2.5 py-1 rounded-lg transition">보드게임 자율연수</button>
-          <button onclick="applyQuickKeyword('창의융합경진대회')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 px-2.5 py-1 rounded-lg transition">창의융합경진대회</button>
-          <button onclick="applyQuickKeyword('불법촬영카메라 점검')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 px-2.5 py-1 rounded-lg transition">불법촬영카메라</button>
-          <button onclick="applyQuickKeyword('구글 계정관리')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 px-2.5 py-1 rounded-lg transition">구글 계정</button>
-          <button onclick="applyQuickKeyword('방과후')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 px-2.5 py-1 rounded-lg transition">방과후</button>
         </div>
 
         <!-- 공문 사진 촬영 / 업로드 영역 -->
