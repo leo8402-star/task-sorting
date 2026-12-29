@@ -1,0 +1,6 @@
+# Android build intermediates & signing key
+android/build/
+android/*.jks
+*.keystore
+*.log
+.DS_Store

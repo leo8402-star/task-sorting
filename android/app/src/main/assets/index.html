@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>공문 업무분장 담당자 추천 (오프라인)</title>
+  <!-- Tailwind CSS -->
+  <script src="./vendor/tailwind.js"></script>
+  <!-- Google Fonts: Noto Sans KR & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Tesseract.js (브라우저 내 오프라인 OCR 지원, CDN 차단/오프라인 시 수동 입력 안내로 폴백) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
+  <style>
+    body {
+      font-family: 'Noto Sans KR', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f3f4f6;
+      color: #1f2937;
+    }
+    .navy-gradient {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+    }
+    .tab-active {
+      color: #1d4ed8;
+      border-bottom: 3px solid #1d4ed8;
+      font-weight: 700;
+    }
+    .tab-inactive {
+      color: #6b7280;
+      border-bottom: 3px solid transparent;
+    }
+    .tab-inactive:hover {
+      color: #1f2937;
+    }
+    .fade-in {
+      animation: fadeIn 0.25s ease-in-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 상단 헤더 -->
+  <header class="navy-gradient text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-4xl mx-auto px-4 py-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+            <svg class="w-6 h-6 text-blue-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight">공문 업무분장 담당자 추천</h1>
+            <p class="text-xs text-blue-200">대구경운초등학교 · 2026학년도 스마트 행정 도우미</p>
+          </div>
+        </div>
+        <!-- 100% 오프라인 보안 배지 -->
+        <div class="inline-flex items-center gap-1.5 bg-emerald-500/20 border border-emerald-400/40 text-emerald-100 text-xs font-semibold px-3 py-1.5 rounded-full self-start sm:self-auto">
+          <svg class="w-3.5 h-3.5 text-emerald-300" fill="currentColor" viewBox="0 0 20 20">
+            <path fill-rule="evenodd" d="M10 1.944A11.954 11.954 0 012.166 5C2.056 5.649 2 6.319 2 7c0 5.225 3.34 9.67 8 11.317C14.66 16.67 18 12.225 18 7c0-.682-.057-1.35-.166-2.001A11.954 11.954 0 0110 1.944zM11 14a1 1 0 11-2 0 1 1 0 012 0zm0-7a1 1 0 10-2 0v3a1 1 0 102 0V7z" clip-rule="evenodd" />
+          </svg>
+          100% 오프라인 동작 · 외부 데이터 전송 없음
+        </div>
+      </div>
+    </div>
+
+    <!-- 탭 네비게이션 -->
+    <nav class="bg-white text-sm border-b border-gray-200">
+      <div class="max-w-4xl mx-auto px-2 sm:px-4 flex">
+        <button id="tab-btn-search" onclick="switchTab('search')" class="flex-1 sm:flex-none px-4 sm:px-6 py-3 text-center tab-active transition-colors">
+          공문 검색/촬영
+        </button>
+        <button id="tab-btn-list" onclick="switchTab('list')" class="flex-1 sm:flex-none px-4 sm:px-6 py-3 text-center tab-inactive transition-colors">
+          전체 업무분장표
+        </button>
+        <button id="tab-btn-manage" onclick="switchTab('manage')" class="flex-1 sm:flex-none px-4 sm:px-6 py-3 text-center tab-inactive transition-colors">
+          데이터 관리(JSON)
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- 메인 콘텐츠 -->
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-6">
+
+    <!-- 알림 토스트 / 메시지 박스 (alert 대체) -->
+    <div id="toast-box" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-sm px-5 py-3 rounded-xl shadow-lg flex items-center gap-2 transition-all">
+      <span id="toast-msg"></span>
+    </div>
+
+    <!-- ==================== TAB 1: 공문 검색 / 촬영 ==================== -->
+    <section id="tab-search" class="space-y-5 fade-in">
+
+      <!-- 입력 카드 -->
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <span class="w-2 h-5 bg-blue-600 rounded-full inline-block"></span>
+            공문 제목·내용 입력 또는 사진 촬영
+          </h2>
+          <span class="text-xs text-gray-500">키워드 입력 시 실시간 매칭됩니다</span>
+        </div>
+
+        <!-- 직접 검색 입력창 -->
+        <div class="relative mb-3">
+          <input
+            id="search-input"
+            type="text"
+            placeholder="예: 불용 정보화기기, 대구교육망 고도화, 키즈콜, 보드게임 교사 네트워크..."
+            class="w-full pl-11 pr-10 py-3.5 rounded-xl border border-gray-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 outline-none text-sm sm:text-base transition"
+            oninput="handleSearchInput()"
+          />
+          <svg class="w-5 h-5 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <button
+            id="clear-search-btn"
+            onclick="clearSearch()"
+            class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 p-1"
+            title="입력 지우기"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- 예시 키워드 빠른 버튼 -->
+        <div class="flex flex-wrap items-center gap-1.5 mb-5">
+          <span class="text-xs text-gray-400 mr-1">빠른 예시:</span>
+          <button onclick="applyQuickKeyword('불용 정보화기기 매각 수요조사')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 px-2.5 py-1 rounded-lg transition">불용 정보화기기</button>
+          <button onclick="applyQuickKeyword('대구교육망 고도화 사업 인터넷전화')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 px-2.5 py-1 rounded-lg transition">대구교육망 고도화</button>
+          <button onclick="applyQuickKeyword('키즈콜')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 px-2.5 py-1 rounded-lg transition">키즈콜</button>
+          <button onclick="applyQuickKeyword('보드게임 교사 네트워크 자율연수')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 px-2.5 py-1 rounded-lg transition">보드게임 자율연수</button>
+          <button onclick="applyQuickKeyword('창의융합경진대회')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 px-2.5 py-1 rounded-lg transition">창의융합경진대회</button>
+          <button onclick="applyQuickKeyword('불법촬영카메라 점검')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 px-2.5 py-1 rounded-lg transition">불법촬영카메라</button>
+          <button onclick="applyQuickKeyword('구글 계정관리')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 px-2.5 py-1 rounded-lg transition">구글 계정</button>
+          <button onclick="applyQuickKeyword('방과후')" class="text-xs bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 px-2.5 py-1 rounded-lg transition">방과후</button>
+        </div>
+
+        <!-- 공문 사진 촬영 / 업로드 영역 -->
+        <div class="border-t border-gray-100 pt-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <!-- 모바일 카메라 촬영 -->
+            <label class="cursor-pointer flex items-center justify-center gap-2.5 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold text-sm py-3 px-4 rounded-xl shadow-sm transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+              공문 사진 촬영
+              <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleImageUpload(event)" />
+            </label>
+            <!-- 갤러리 이미지 업로드 -->
+            <label class="cursor-pointer flex items-center justify-center gap-2.5 bg-slate-800 hover:bg-slate-900 active:scale-[0.99] text-white font-semibold text-sm py-3 px-4 rounded-xl shadow-sm transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              이미지 파일 업로드
+              <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event)" />
+            </label>
+          </div>
+          <p class="text-[11px] text-gray-500 mt-2 text-center">
+            ※ 브라우저 내 오프라인 OCR(Tesseract.js)로 글자를 추출하며, 사진은 절대 외부 서버로 전송되지 않습니다.
+          </p>
+        </div>
+
+        <!-- 이미지 미리보기 및 OCR 결과 보정 창 -->
+        <div id="ocr-panel" class="hidden mt-4 p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+              </svg>
+              이미지 텍스트 추출(OCR) 및 직접 보정
+            </span>
+            <button onclick="closeOcrPanel()" class="text-xs text-gray-500 hover:text-red-600 font-medium">닫기</button>
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-3 items-start">
+            <img id="ocr-preview-img" src="" alt="업로드된 공문 미리보기" class="w-full sm:w-36 h-36 object-cover rounded-lg border border-gray-300 bg-white shrink-0" />
+            <div class="flex-1 w-full space-y-2">
+              <div id="ocr-status" class="text-xs text-blue-700 font-medium">대기 중...</div>
+              <div id="ocr-progress-wrap" class="hidden w-full bg-gray-200 rounded-full h-2 overflow-hidden">
+                <div id="ocr-progress-bar" class="bg-blue-600 h-2 rounded-full transition-all" style="width: 0%"></div>
+              </div>
+              <textarea
+                id="ocr-text"
+                rows="4"
+                placeholder="추출된 텍스트가 여기에 표시됩니다. 오인식된 글자가 있거나 완전 오프라인 상태라면 공문 제목·핵심 내용을 직접 붙여넣거나 수정해 주세요."
+                class="w-full p-2.5 text-xs sm:text-sm rounded-lg border border-gray-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 outline-none bg-white"
+              ></textarea>
+              <button
+                onclick="applyOcrTextToSearch()"
+                class="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-lg transition"
+              >
+                이 텍스트로 담당자 다시 매칭하기
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 매칭 결과 영역 -->
+      <div id="results-section" class="space-y-3">
+        <!-- 초기 안내 상태 -->
+        <div id="results-empty" class="bg-white rounded-2xl border border-dashed border-gray-300 p-8 text-center">
+          <div class="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-3">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+          <p class="text-sm font-semibold text-gray-700">공문 제목이나 키워드를 입력하거나 사진을 찍어보세요.</p>
+          <p class="text-xs text-gray-500 mt-1">TF-IDF, 바이그램 유사도 및 행정 동의어 사전으로 가장 가까운 담당자를 1~3순위까지 추천합니다.</p>
+        </div>
+
+        <!-- 결과 헤더 -->
+        <div id="results-header" class="hidden flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
+          <h3 class="text-sm font-bold text-slate-800">추천 담당자 결과 <span id="results-count" class="text-blue-600"></span></h3>
+          <div id="expanded-keywords-box" class="text-xs text-gray-500"></div>
+        </div>
+
+        <!-- 결과 카드 컨테이너 -->
+        <div id="results-list" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: 전체 업무분장표 ==================== -->
+    <section id="tab-list" class="hidden space-y-4 fade-in">
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 sm:p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">전체 업무분장표</h2>
+            <p class="text-xs text-gray-500 mt-0.5">부서, 이름, 세부 업무로 즉시 필터링할 수 있습니다.</p>
+          </div>
+          <input
+            id="list-filter-input"
+            type="text"
+            placeholder="부서·이름·업무 필터..."
+            oninput="renderDirectoryList()"
+            class="w-full sm:w-64 px-3.5 py-2 text-sm rounded-xl border border-gray-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 outline-none"
+          />
+        </div>
+        <div id="directory-container" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: 데이터 관리 (JSON) ==================== -->
+    <section id="tab-manage" class="hidden space-y-5 fade-in">
+      <!-- JSON 내보내기 / 불러오기 / 초기화 -->
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">업무분장 데이터 관리 (localStorage)</h2>
+            <p class="text-xs text-gray-500 mt-0.5">모든 수정 사항은 현재 기기 브라우저에만 안전하게 저장됩니다.</p>
+          </div>
+          <span id="data-count-badge" class="text-xs font-semibold bg-blue-50 text-blue-700 px-3 py-1 rounded-full self-start"></span>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <button onclick="openEntryModal()" class="bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl transition">
+            + 새 담당자/업무 추가
+          </button>
+          <button onclick="exportJsonFile()" class="bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl transition">
+            JSON 파일 내보내기
+          </button>
+          <label class="cursor-pointer bg-white hover:bg-gray-50 text-slate-800 border border-gray-300 text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl transition">
+            JSON 파일 불러오기
+            <input type="file" accept=".json,application/json" class="hidden" onchange="importJsonFile(event)" />
+          </label>
+          <button onclick="resetToDefaultData()" class="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl transition ml-auto">
+            기본 데이터로 초기화
+          </button>
+        </div>
+      </div>
+
+      <!-- 등록된 항목 리스트 (수정/삭제) -->
+      <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-gray-100 bg-slate-50">
+          <h3 class="text-sm font-bold text-slate-800">등록된 업무분장 항목</h3>
+        </div>
+        <div id="manage-list-container" class="divide-y divide-gray-100"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 추가/수정 모달 -->
+  <div id="entry-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden fade-in">
+      <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between bg-slate-50">
+        <h3 id="modal-title" class="text-base font-bold text-slate-900">새 업무분장 추가</h3>
+        <button onclick="closeEntryModal()" class="text-gray-400 hover:text-gray-700 p-1">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <form id="entry-form" onsubmit="saveEntry(event)" class="p-5 space-y-3.5">
+        <input type="hidden" id="entry-id" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1">부서 / 계 *</label>
+            <input id="entry-dept" type="text" required placeholder="예: 체육정보부 정보보안 계" class="w-full px-3 py-2 text-sm rounded-lg border border-gray-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1">담당자(학년·반/직급) *</label>
+            <input id="entry-name" type="text" required placeholder="예: 4-1 이용석" class="w-full px-3 py-2 text-sm rounded-lg border border-gray-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 outline-none" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-gray-700 mb-1">세부 업무 (쉼표로 구분) *</label>
+          <textarea id="entry-tasks" rows="3" required placeholder="예: 교내정보업무 지원, 개인정보 및 정보 보호 총괄, 정보 인프라 구축" class="w-full px-3 py-2 text-sm rounded-lg border border-gray-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 outline-none"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-gray-700 mb-1">검색용 추가 키워드 (선택, 쉼표로 구분)</label>
+          <input id="entry-keywords" type="text" placeholder="예: 구글, 계정, 와이파이, 교육망" class="w-full px-3 py-2 text-sm rounded-lg border border-gray-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 outline-none" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeEntryModal()" class="px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-100 rounded-xl transition">취소</button>
+          <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition">저장하기</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 푸터 -->
+  <footer class="bg-white border-t border-gray-200 py-4 mt-8">
+    <div class="max-w-4xl mx-auto px-4 text-center text-xs text-gray-500">
+      본 앱은 외부 AI API를 사용하지 않으며, 모든 공문 검색·분석 및 데이터 저장은 기기 내부(오프라인)에서만 처리됩니다.
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. 기본 내장 데이터: 대구경운초등학교 2026학년도 주요 업무분장표
+    // =========================================================================
+    const STORAGE_KEY = 'gyeongun_2026_duties_v1';
+
+    const DEFAULT_DUTIES = [
+      {
+        id: 'd1',
+        department: '체육정보부 정보보안 계',
+        name: '4-1 이용석',
+        tasks: '교내정보업무 지원, 개인정보 및 정보 보호 총괄, S/W·AI 교육, 정보 인프라 구축, 정보부 기자재 대장 관리, 저소득층 자녀 정보화 지원, 전산 교무실무사 관리',
+        keywords: '구글, 계정, 워크스페이스, 와이파이, 네트워크, 교육망, 방화벽, 스위치, 정보화기기, 불용, 매각, PC, 노트북, 모니터, 프린터, 보안'
+      },
+      {
+        id: 'd2',
+        department: '체육정보부 전산실무사',
+        name: '김진영',
+        tasks: '정보실/교무실, 컴퓨터실 관리, S/W 대장 관리, 정보부 기자재 유지보수 및 신청, 정보부 소모품(토너 등) 관리, 방송·음향기기 및 노트북 설치 지원, 체육정보기획 업무 협조',
+        keywords: '구글, 계정, 컴퓨터, 노트북, 프린터, 토너, 정보화기기, 불용, 매각, 유지보수, 수리, 소프트웨어, 방송기기'
+      },
+      {
+        id: 'd3',
+        department: '늘봄지원실',
+        name: '정민승',
+        tasks: '늘봄학교 행정업무 전담(기존 방과후학교 및 돌봄), 늘봄학교 행정·회계, 학생·학부모 수요 조사, 늘봄학교 운영 계획, 학운위 심의 지원, 강사 연수, 방학 중 늘봄학교',
+        keywords: '방과후, 방과후학교, 돌봄, 돌봄교실, 늘봄, 강사, 방학중'
+      },
+      {
+        id: 'd4',
+        department: '특수교육 사랑반',
+        name: '최지원',
+        tasks: '특수교육 관련 교내영어 무상 방과후 수업',
+        keywords: '특수, 특수교육, 영어, 무상 방과후, 방과후'
+      },
+      {
+        id: 'd5',
+        department: '생활부 학생자치/안전 계',
+        name: '3-1 전선희',
+        tasks: '학교안전계획 수립 및 추진, 재난대응 훈련, 학생안전교육, 불법촬영카메라 점검, 안심알리미, 시니어클럽, 학교보안관 관리, 교육환경보호구역',
+        keywords: '키즈콜, 등하교, 알리미, 불법촬영, 몰카, 안전, 보안관, 폭염, 재난'
+      },
+      {
+        id: 'd6',
+        department: '교무학부모부 교무지원 계',
+        name: '1-1 전지윤',
+        tasks: '교원안심번호, 청렴, 자율연수경비지원, 자격연수, 대외수업 참관 안내 및 배정',
+        keywords: '키즈콜, 안심번호, 인터넷전화, 전화, 자율연수, 연수경비, 연수, 수업참관'
+      },
+      {
+        id: 'd7',
+        department: '교무실 교무실무사',
+        name: '배경애',
+        tasks: '전화민원 안내 및 지원, 홍보용 SMS문자 발송',
+        keywords: '전화, 민원, 문자, SMS, 안내'
+      },
+      {
+        id: 'd8',
+        department: '연구정책부 평가 계',
+        name: '5-2 이민정',
+        tasks: '연수 관리(직무, 자율 및 맞춤형 연수), 교사동아리(전문학습공동체), 교원연구회, 연구대회',
+        keywords: '보드게임, 네트워크, 교사동아리, 전학공, 동아리, 연구회, 자율연수, 직무연수, 맞춤형연수, 연수'
+      },
+      {
+        id: 'd9',
+        department: '미래과학부 과학교육 계',
+        name: '6-1 이동혁',
+        tasks: '창의력 경진대회(사이버 창의력대회 포함), 창의성교육, 메이커 융합교육, 환경교육(ESD), 발명교육, 영재교육, 교과서(디지털교과서 포함)',
+        keywords: '창의융합경진대회, 창의융합, 경진대회, 과학, 발명, 메이커, 영재, 환경, 교과서, 디지털교과서'
+      },
+      {
+        id: 'd10',
+        department: '행정실장',
+        name: '조진호',
+        tasks: '행정실 업무 총괄, 입찰 및 계약, 시설관리',
+        keywords: '계약, 입찰, 교육망, 인터넷전화, 고도화, 시설, 용역, 예산'
+      },
+      {
+        id: 'd11',
+        department: '행정실',
+        name: '전지환 행정7급 / 이윤서 행정실무원',
+        tasks: '공과금 및 인터넷 몰 지출, 물품 관리(K-에듀파인 물품대장/불용 처분), 문서처리',
+        keywords: '불용, 매각, 처분, 물품, 에듀파인, 공과금, 요금, 통신요금, 인터넷전화, 교육망, 고도화, 지출, 구매, 수요조사'
+      },
+      {
+        id: 'd12',
+        department: '행정실 시설관리',
+        name: '장치상 주무관',
+        tasks: '학교 시설물관리 및 기타 외부업무연락',
+        keywords: '시설, 시설물, 수리, 공사, 단자함, 출입, 외부연락'
+      }
+    ];
+
+    // =========================================================================
+    // 2. 행정 동의어 / 유사어 가중치 사전 (오프라인 문맥 매칭 핵심)
+    // =========================================================================
+    const SYNONYM_DICT = {
+      '키즈콜': ['안심알리미', '교원안심번호', '등하교', '전화'],
+      '구글': ['정보인프라', '정보보안', '교내정보업무', '계정'],
+      '계정': ['정보보안', '개인정보', '교내정보업무', '정보인프라'],
+      '계정관리': ['정보보안', '교내정보업무', '정보인프라'],
+      '고도화': ['정보인프라', '공과금', '계약', '교육망'],
+      '교육망': ['정보인프라', '정보보안', '계약', '공과금'],
+      '인터넷전화': ['교원안심번호', '공과금', '계약', '정보인프라'],
+      'ip전화': ['교원안심번호', '공과금', '계약', '정보인프라'],
+      '안심번호': ['교원안심번호', '인터넷전화'],
+      '불용': ['기자재대장', '물품관리', '불용처분', '매각'],
+      '매각': ['기자재대장', '물품관리', '불용처분', '수요조사'],
+      '정보화기기': ['기자재', '정보부', '컴퓨터', '노트북', '물품관리'],
+      '방과후': ['늘봄학교', '돌봄', '늘봄'],
+      '방과후학교': ['늘봄학교', '돌봄'],
+      '돌봄': ['늘봄학교', '방과후학교'],
+      '보드게임': ['교사동아리', '전문학습공동체', '교원연구회', '자율연수'],
+      '네트워크': ['교사동아리', '전문학습공동체', '교원연구회', '정보인프라'],
+      '자율연수': ['자율연수경비지원', '연수관리', '교사동아리'],
+      '연수': ['자율연수경비지원', '연수관리', '직무연수'],
+      '창의융합': ['창의력경진대회', '메이커융합교육', '창의성교육'],
+      '창의융합경진대회': ['창의력경진대회', '메이커융합교육', '과학교육'],
+      '불법촬영': ['불법촬영카메라', '학교안전계획', '학생안전교육'],
+      '몰카': ['불법촬영카메라', '학교안전계획'],
+      '토너': ['소모품', '기자재', '프린터'],
+      '수요조사': ['물품관리', '늘봄학교', '행정']
+    };
+
+    // 한국어 불용어 목록 (조사·일반 문서어 제거)
+    const STOPWORDS = new Set([
+      '및', '등', '의', '을', '를', '이', '가', '은', '는', '에', '에서', '로', '으로',
+      '와', '과', '도', '만', '위한', '대한', '관련', '안내', '제출', '요청', '추진',
+      '사업', '운영', '지원', '관리', '계획', '협조', '알림', '붙임', '참조', '결과',
+      '실시', '학교', '교내', '대구', '공립', '유치원', '초등학교', '2026', '2027'
+    ]);
+
+    let dutiesData = [];
+    let currentEditingId = null;
+
+    // =========================================================================
+    // 3. 초기화 및 localStorage 관리
+    // =========================================================================
+    function loadDutiesData() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            dutiesData = parsed;
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn('localStorage 로드 실패, 기본 데이터를 사용합니다.', e);
+      }
+      dutiesData = JSON.parse(JSON.stringify(DEFAULT_DUTIES));
+    }
+
+    function saveDutiesToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(dutiesData));
+      } catch (e) {
+        showToast('저장 공간이 부족하거나 브라우저 저장이 차단되었습니다.');
+      }
+      updateDataCountBadge();
+    }
+
+    function updateDataCountBadge() {
+      const badge = document.getElementById('data-count-badge');
+      if (badge) badge.textContent = `총 ${dutiesData.length}개 항목 저장됨`;
+    }
+
+    // =========================================================================
+    // 4. 오프라인 매칭 알고리즘 (TF-IDF + 동의어 가중치 + 부분 문자열/바이그램)
+    // =========================================================================
+    function normalizeText(text) {
+      return (text || '')
+        .toLowerCase()
+        .replace(/[^가-힣a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    // 간단한 한국어 조사 제거
+    function stripParticle(word) {
+      if (word.length <= 2) return word;
+      return word.replace(/(은|는|이|가|을|를|의|에|에서|로|으로|와|과|도|만|부터|까지|처럼)$/, '');
+    }
+
+    // 텍스트에서 핵심 토큰 추출
+    function tokenize(text) {
+      const norm = normalizeText(text);
+      if (!norm) return [];
+      const rawTokens = norm.split(' ');
+      const tokens = [];
+      for (const rt of rawTokens) {
+        const t = stripParticle(rt);
+        if (t.length >= 2 && !STOPWORDS.has(t)) {
+          tokens.push(t);
+        }
+      }
+      return Array.from(new Set(tokens));
+    }
+
+    // 바이그램(2글자 연속 쌍) 생성
+    function getBigrams(str) {
+      const clean = (str || '').toLowerCase().replace(/[^가-힣a-z0-9]/g, '');
+      const set = new Set();
+      for (let i = 0; i < clean.length - 1; i++) {
+        set.add(clean.slice(i, i + 2));
+      }
+      return set;
+    }
+
+    // 입력 키워드를 동의어 사전으로 확장
+    function expandQueryTokens(tokens) {
+      const expanded = new Map(); // token -> weight
+      for (const t of tokens) {
+        expanded.set(t, 1.0); // 원본 토큰 가중치 1.0
+        for (const [key, syns] of Object.entries(SYNONYM_DICT)) {
+          if (t === key || t.includes(key) || (key.length >= 2 && key.includes(t))) {
+            for (const s of syns) {
+              const prev = expanded.get(s) || 0;
+              if (0.85 > prev) expanded.set(s, 0.85); // 동의어 가중치 0.85
+            }
+          }
+        }
+      }
+      return expanded;
+    }
+
+    // IDF(역문서빈도) 계산
+    function computeIdf(term, docs) {
+      let df = 0;
+      for (const doc of docs) {
+        if (doc.combinedCompact.includes(term.replace(/\s+/g, ''))) {
+          df++;
+        }
+      }
+      return Math.log((docs.length + 1) / (df + 1)) + 1;
+    }
+
+    // 매칭 실행
+    function matchDuties(queryText) {
+      const queryTokens = tokenize(queryText);
+      if (queryTokens.length === 0) return { results: [], expandedList: [] };
+
+      const expandedMap = expandQueryTokens(queryTokens);
+      const queryCompact = normalizeText(queryText).replace(/\s+/g, '');
+      const queryBigrams = getBigrams(queryCompact);
+
+      // 각 업무분장 문서를 검색용으로 전처리
+      const docs = dutiesData.map(item => {
+        const combined = `${item.department} ${item.name} ${item.tasks} ${item.keywords || ''}`;
+        const combinedCompact = normalizeText(combined).replace(/\s+/g, '');
+        return {
+          item,
+          combined,
+          combinedCompact,
+          tasksCompact: normalizeText(item.tasks).replace(/\s+/g, ''),
+          keywordsCompact: normalizeText(item.keywords || '').replace(/\s+/g, ''),
+          bigrams: getBigrams(combinedCompact)
+        };
+      });
+
+      const scored = docs.map(doc => {
+        let tfIdfScore = 0;
+        let maxPossible = 0;
+        const matchedKeywords = new Set();
+        const synonymMatches = new Set();
+
+        for (const [term, qWeight] of expandedMap.entries()) {
+          const termCompact = term.replace(/\s+/g, '');
+          const idf = computeIdf(termCompact, docs);
+          maxPossible += qWeight * idf;
+
+          if (doc.combinedCompact.includes(termCompact)) {
+            let fieldBoost = 1.0;
+            if (doc.tasksCompact.includes(termCompact)) fieldBoost = 1.35;
+            if (doc.keywordsCompact.includes(termCompact)) fieldBoost = Math.max(fieldBoost, 1.25);
+
+            tfIdfScore += qWeight * idf * fieldBoost;
+            if (queryTokens.includes(term)) {
+              matchedKeywords.add(term);
+            } else {
+              synonymMatches.add(term);
+            }
+          }
+        }
+
+        // 바이그램 유사도 계산 (부분 문자열·오타 보정)
+        let bigramHits = 0;
+        if (queryBigrams.size > 0) {
+          for (const bg of queryBigrams) {
+            if (doc.bigrams.has(bg)) bigramHits++;
+          }
+        }
+        const bigramRatio = queryBigrams.size > 0 ? bigramHits / queryBigrams.size : 0;
+
+        // 최종 점수 (0~100 정규화)
+        const normalizedTfIdf = maxPossible > 0 ? (tfIdfScore / (maxPossible * 0.65)) : 0;
+        let rawScore = (normalizedTfIdf * 72) + (bigramRatio * 28);
+        if (matchedKeywords.size === 0 && synonymMatches.size === 0 && bigramRatio < 0.25) {
+          rawScore = 0;
+        }
+        const finalScore = Math.min(99, Math.round(rawScore));
+
+        // 추천 사유 문장 생성
+        const reasons = [];
+        if (matchedKeywords.size > 0) {
+          reasons.push(`공문 핵심어(${Array.from(matchedKeywords).slice(0, 4).join(', ')}) 직접 일치`);
+        }
+        if (synonymMatches.size > 0) {
+          reasons.push(`행정 동의어 사전(${Array.from(synonymMatches).slice(0, 3).join(', ')}) 연관 매칭`);
+        }
+        if (reasons.length === 0 && bigramRatio >= 0.25) {
+          reasons.push(`세부 업무 문구와의 부분 문자열 유사도(${Math.round(bigramRatio * 100)}%) 기반 추천`);
+        }
+
+        return {
+          item: doc.item,
+          score: finalScore,
+          matchedKeywords: Array.from(matchedKeywords),
+          synonymMatches: Array.from(synonymMatches),
+          reason: reasons.join(' · ')
+        };
+      });
+
+      const results = scored
+        .filter(r => r.score >= 15)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3);
+
+      const expandedOnly = Array.from(expandedMap.keys()).filter(k => !queryTokens.includes(k));
+      return { results, expandedList: expandedOnly };
+    }
+
+    // =========================================================================
+    // 5. 검색 UI 이벤트 및 렌더링
+    // =========================================================================
+    function handleSearchInput() {
+      const input = document.getElementById('search-input');
+      const query = input.value.trim();
+      const clearBtn = document.getElementById('clear-search-btn');
+      clearBtn.classList.toggle('hidden', query.length === 0);
+
+      const emptyBox = document.getElementById('results-empty');
+      const headerBox = document.getElementById('results-header');
+      const listBox = document.getElementById('results-list');
+      const countSpan = document.getElementById('results-count');
+      const expandedBox = document.getElementById('expanded-keywords-box');
+
+      if (!query) {
+        emptyBox.classList.remove('hidden');
+        headerBox.classList.add('hidden');
+        listBox.innerHTML = '';
+        return;
+      }
+
+      const { results, expandedList } = matchDuties(query);
+      emptyBox.classList.add('hidden');
+      headerBox.classList.remove('hidden');
+
+      if (expandedList.length > 0) {
+        expandedBox.textContent = `확장 동의어: ${expandedList.slice(0, 5).join(', ')}`;
+      } else {
+        expandedBox.textContent = '';
+      }
+
+      if (results.length === 0) {
+        countSpan.textContent = '(일치 항목 없음)';
+        listBox.innerHTML = `
+          <div class="bg-white rounded-2xl border border-gray-200 p-6 text-center text-sm text-gray-500">
+            일치하는 업무분장 항목을 찾지 못했습니다.<br/>
+            <span class="text-xs text-gray-400">더 짧은 핵심 명사(예: '전화', '연수', '안전', '기자재')로 다시 검색해 보세요.</span>
+          </div>
+        `;
+        return;
+      }
+
+      countSpan.textContent = `(상위 ${results.length}건)`;
+      listBox.innerHTML = results.map((r, idx) => {
+        const isPrimary = idx === 0;
+        const roleBadge = isPrimary
+          ? '<span class="text-[11px] font-bold bg-blue-600 text-white px-2.5 py-0.5 rounded-full">1순위 · 주무 추천</span>'
+          : `<span class="text-[11px] font-semibold bg-slate-200 text-slate-700 px-2.5 py-0.5 rounded-full">${idx + 1}순위 · 협조/연계</span>`;
+
+        const barColor = r.score >= 70 ? 'bg-blue-600' : (r.score >= 45 ? 'bg-indigo-500' : 'bg-slate-400');
+        const tagChips = [
+          ...r.matchedKeywords.map(k => `<span class="text-[11px] bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-md font-medium">#${k}</span>`),
+          ...r.synonymMatches.map(k => `<span class="text-[11px] bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md font-medium">≈${k}</span>`)
+        ].join(' ');
+
+        return `
+          <article class="bg-white rounded-2xl shadow-sm border ${isPrimary ? 'border-blue-300 ring-1 ring-blue-100' : 'border-gray-200'} p-5 fade-in">
+            <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
+              <div>
+                <div class="flex items-center gap-2 mb-1">
+                  ${roleBadge}
+                  <span class="text-xs font-semibold text-gray-500">${escapeHtml(r.item.department)}</span>
+                </div>
+                <h4 class="text-lg font-bold text-slate-900">${escapeHtml(r.item.name)}</h4>
+              </div>
+              <div class="text-right min-w-[76px]">
+                <div class="text-lg font-bold ${isPrimary ? 'text-blue-600' : 'text-slate-700'}">${r.score}%</div>
+                <div class="w-20 h-1.5 bg-gray-200 rounded-full overflow-hidden ml-auto mt-0.5">
+                  <div class="${barColor} h-full rounded-full" style="width: ${r.score}%"></div>
+                </div>
+              </div>
+            </div>
+
+            <p class="text-sm text-gray-700 bg-slate-50 rounded-xl p-3 border border-slate-100 mb-3 leading-relaxed">
+              ${escapeHtml(r.item.tasks)}
+            </p>
+
+            <div class="text-xs text-gray-600 mb-2">
+              <strong class="text-slate-800">추천 사유:</strong> ${escapeHtml(r.reason)}
+            </div>
+
+            ${tagChips ? `<div class="flex flex-wrap gap-1.5">${tagChips}</div>` : ''}
+          </article>
+        `;
+      }).join('');
+    }
+
+    function applyQuickKeyword(text) {
+      document.getElementById('search-input').value = text;
+      handleSearchInput();
+    }
+
+    function clearSearch() {
+      document.getElementById('search-input').value = '';
+      handleSearchInput();
+    }
+
+    // =========================================================================
+    // 6. 이미지 업로드 & 오프라인 OCR (Tesseract.js)
+    // =========================================================================
+    function handleImageUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const ocrPanel = document.getElementById('ocr-panel');
+      const previewImg = document.getElementById('ocr-preview-img');
+      const statusEl = document.getElementById('ocr-status');
+      const progressWrap = document.getElementById('ocr-progress-wrap');
+      const progressBar = document.getElementById('ocr-progress-bar');
+      const ocrTextEl = document.getElementById('ocr-text');
+
+      ocrPanel.classList.remove('hidden');
+      ocrTextEl.value = '';
+
+      const reader = new FileReader();
+      reader.onload = async function (e) {
+        previewImg.src = e.target.result;
+
+        // Tesseract.js 로드 여부 확인 (오프라인/CDN 차단 시 폴백)
+        if (typeof Tesseract === 'undefined') {
+          statusEl.textContent = '오프라인 상태이거나 OCR 엔진을 불러올 수 없습니다. 아래 창에 공문 제목/핵심어를 직접 입력해 주세요.';
+          progressWrap.classList.add('hidden');
+          ocrTextEl.focus();
+          return;
+        }
+
+        try {
+          statusEl.textContent = '브라우저 내 한국어 OCR 분석을 준비하는 중...';
+          progressWrap.classList.remove('hidden');
+          progressBar.style.width = '5%';
+
+          const result = await Tesseract.recognize(e.target.result, 'kor+eng', {
+            logger: m => {
+              if (m.status === 'recognizing text') {
+                const pct = Math.round((m.progress || 0) * 100);
+                statusEl.textContent = `텍스트 추출 중... (${pct}%)`;
+                progressBar.style.width = `${pct}%`;
+              } else if (m.status) {
+                statusEl.textContent = `처리 중: ${m.status}`;
+              }
+            }
+          });
+
+          const extracted = (result.data && result.data.text ? result.data.text : '').replace(/\s+/g, ' ').trim();
+          ocrTextEl.value = extracted;
+          progressBar.style.width = '100%';
+          statusEl.textContent = extracted
+            ? '추출 완료! 오인식된 글자가 있으면 아래에서 보정할 수 있습니다.'
+            : '글자가 충분히 인식되지 않았습니다. 아래 창에 직접 입력해 주세요.';
+
+          if (extracted) {
+            document.getElementById('search-input').value = extracted.slice(0, 120);
+            handleSearchInput();
+            showToast('공문 텍스트 추출 및 자동 매칭이 완료되었습니다.');
+          }
+        } catch (err) {
+          console.error(err);
+          statusEl.textContent = 'OCR 인식 중 오류가 발생했습니다. (오프라인 환경에서는 아래에 텍스트를 직접 입력해 주세요.)';
+          progressWrap.classList.add('hidden');
+        }
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    function applyOcrTextToSearch() {
+      const text = document.getElementById('ocr-text').value.trim();
+      if (!text) {
+        showToast('매칭할 텍스트를 입력해 주세요.');
+        return;
+      }
+      document.getElementById('search-input').value = text.slice(0, 150);
+      handleSearchInput();
+      showToast('보정된 텍스트로 다시 매칭했습니다.');
+    }
+
+    function closeOcrPanel() {
+      document.getElementById('ocr-panel').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 7. 전체 업무분장표 & 데이터 관리 (CRUD + JSON 입출력)
+    // =========================================================================
+    function renderDirectoryList() {
+      const filter = normalizeText(document.getElementById('list-filter-input').value);
+      const container = document.getElementById('directory-container');
+
+      const filtered = dutiesData.filter(d => {
+        if (!filter) return true;
+        const text = normalizeText(`${d.department} ${d.name} ${d.tasks} ${d.keywords || ''}`);
+        return text.includes(filter);
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="col-span-full text-center text-sm text-gray-500 py-8">검색 결과가 없습니다.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(d => `
+        <div class="border border-gray-200 rounded-xl p-4 bg-slate-50/60 hover:border-blue-300 transition">
+          <div class="flex items-start justify-between gap-2 mb-1.5">
+            <span class="text-xs font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md">${escapeHtml(d.department)}</span>
+            <span class="text-sm font-bold text-slate-900">${escapeHtml(d.name)}</span>
+          </div>
+          <p class="text-xs sm:text-sm text-gray-700 leading-relaxed mt-2">${escapeHtml(d.tasks)}</p>
+        </div>
+      `).join('');
+    }
+
+    function renderManageList() {
+      updateDataCountBadge();
+      const container = document.getElementById('manage-list-container');
+      container.innerHTML = dutiesData.map(d => `
+        <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50 transition">
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-2 mb-1">
+              <span class="text-xs font-semibold text-blue-700">${escapeHtml(d.department)}</span>
+              <span class="text-sm font-bold text-slate-900">${escapeHtml(d.name)}</span>
+            </div>
+            <p class="text-xs text-gray-600 truncate">${escapeHtml(d.tasks)}</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button onclick="openEntryModal('${d.id}')" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 transition">수정</button>
+            <button onclick="deleteEntry('${d.id}')" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 transition">삭제</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openEntryModal(id = null) {
+      currentEditingId = id;
+      const modal = document.getElementById('entry-modal');
+      const title = document.getElementById('modal-title');
+      document.getElementById('entry-form').reset();
+
+      if (id) {
+        const target = dutiesData.find(d => d.id === id);
+        if (!target) return;
+        title.textContent = '업무분장 수정';
+        document.getElementById('entry-id').value = target.id;
+        document.getElementById('entry-dept').value = target.department;
+        document.getElementById('entry-name').value = target.name;
+        document.getElementById('entry-tasks').value = target.tasks;
+        document.getElementById('entry-keywords').value = target.keywords || '';
+      } else {
+        title.textContent = '새 업무분장 추가';
+        document.getElementById('entry-id').value = '';
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function closeEntryModal() {
+      document.getElementById('entry-modal').classList.add('hidden');
+      currentEditingId = null;
+    }
+
+    function saveEntry(event) {
+      event.preventDefault();
+      const dept = document.getElementById('entry-dept').value.trim();
+      const name = document.getElementById('entry-name').value.trim();
+      const tasks = document.getElementById('entry-tasks').value.trim();
+      const keywords = document.getElementById('entry-keywords').value.trim();
+
+      if (currentEditingId) {
+        const idx = dutiesData.findIndex(d => d.id === currentEditingId);
+        if (idx !== -1) {
+          dutiesData[idx] = { ...dutiesData[idx], department: dept, name, tasks, keywords };
+        }
+        showToast('업무분장 항목이 수정되었습니다.');
+      } else {
+        dutiesData.unshift({
+          id: 'd_' + Date.now(),
+          department: dept,
+          name,
+          tasks,
+          keywords
+        });
+        showToast('새 업무분장 항목이 추가되었습니다.');
+      }
+
+      saveDutiesToStorage();
+      renderManageList();
+      renderDirectoryList();
+      handleSearchInput();
+      closeEntryModal();
+    }
+
+    function deleteEntry(id) {
+      dutiesData = dutiesData.filter(d => d.id !== id);
+      saveDutiesToStorage();
+      renderManageList();
+      renderDirectoryList();
+      handleSearchInput();
+      showToast('선택한 항목이 삭제되었습니다.');
+    }
+
+    function exportJsonFile() {
+      const jsonText = JSON.stringify(dutiesData, null, 2);
+      if (window.AndroidBridge && typeof window.AndroidBridge.saveFile === 'function') {
+        window.AndroidBridge.saveFile('대구경운초_업무분장표_데이터.json', jsonText, 'application/json');
+        showToast('JSON 파일 내보내기 창을 열었습니다.');
+        return;
+      }
+      const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = '대구경운초_업무분장표_데이터.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('JSON 파일로 내보냈습니다.');
+    }
+
+    function importJsonFile(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!Array.isArray(parsed) || parsed.length === 0) {
+            throw new Error('올바른 배열 형식이 아닙니다.');
+          }
+          dutiesData = parsed.map((item, idx) => ({
+            id: item.id || ('imp_' + Date.now() + '_' + idx),
+            department: String(item.department || '부서 미지정'),
+            name: String(item.name || '담당자 미지정'),
+            tasks: String(item.tasks || ''),
+            keywords: String(item.keywords || '')
+          }));
+          saveDutiesToStorage();
+          renderManageList();
+          renderDirectoryList();
+          handleSearchInput();
+          showToast(`총 ${dutiesData.length}개 항목을 불러왔습니다.`);
+        } catch (err) {
+          showToast('JSON 파일 형식이 올바르지 않습니다.');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function resetToDefaultData() {
+      dutiesData = JSON.parse(JSON.stringify(DEFAULT_DUTIES));
+      saveDutiesToStorage();
+      renderManageList();
+      renderDirectoryList();
+      handleSearchInput();
+      showToast('2026학년도 기본 업무분장 데이터로 초기화되었습니다.');
+    }
+
+    // =========================================================================
+    // 8. 탭 전환 및 유틸리티
+    // =========================================================================
+    function switchTab(tab) {
+      const tabs = ['search', 'list', 'manage'];
+      tabs.forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        btn.classList.toggle('tab-active', t === tab);
+        btn.classList.toggle('tab-inactive', t !== tab);
+      });
+      if (tab === 'list') renderDirectoryList();
+      if (tab === 'manage') renderManageList();
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      const msgEl = document.getElementById('toast-msg');
+      msgEl.textContent = msg;
+      box.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        box.classList.add('hidden');
+      }, 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // 앱 시작
+    window.addEventListener('DOMContentLoaded', () => {
+      loadDutiesData();
+      updateDataCountBadge();
+      renderDirectoryList();
+      renderManageList();
+    });
+  </script>
+</body>
+</html>
